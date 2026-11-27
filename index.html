@@ -18,6 +18,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  body { overflow-x: hidden; }
   body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; min-height: 100vh; }
   header { position: sticky; top: 0; z-index: 30; box-shadow: 0 2px 8px rgba(0,0,0,.15); background: var(--blue); color: #fff; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   header h1 { font-family: "Inter Tight", Inter, sans-serif; font-size: 1.15rem; margin: 0; letter-spacing: .01em; }
@@ -26,7 +27,8 @@
   .tools button, .tools a { font: 600 .85rem Inter, sans-serif; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 7px 12px; cursor: pointer; text-decoration: none; }
   .tools button:hover, .tools a:hover { background: rgba(255,255,255,.22); }
   .tools button:focus-visible, .nav:focus-visible, .thumb:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-  main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px 10px; position: relative; }
+  /* Keep the page-turn animation inside the screen so phones and tablets do not zoom out mid-turn */
+  main { overflow: hidden; overflow: clip; flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px 10px; position: relative; }
   .stage { width: 100%; max-width: 1240px; }
   #book { margin: 0 auto; }
   .shift { transition: transform .6s ease; }
