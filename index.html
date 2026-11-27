@@ -130,7 +130,7 @@
 </main>
 <div class="bar">
   <div id="status" aria-live="polite">Cover</div>
-  <div class="hint">Click near the edge of a page to turn it. Use arrow keys on a keyboard, or swipe on a phone.</div>
+  <div class="hint">Click or drag the edge of a page to turn it. Use arrow keys on a keyboard, or swipe on a phone.</div>
 </div>
 <nav class="thumbs" id="thumbs" aria-label="All pages">
       <button class="thumb" data-page="0" aria-label="Go to cover"><img src="pages/thumb-01.webp" alt="" loading="lazy"><span>Cover</span></button>
@@ -213,13 +213,23 @@
     minWidth: 280, maxWidth: 900, minHeight: 360, maxHeight: 1165,
     showCover: true, usePortrait: true, maxShadowOpacity: 0.45,
     mobileScrollSupport: true, flippingTime: 700,
-    useMouseEvents: false   // page turns are handled below: edge clicks, clear sideways swipes, arrows and keys
+    disableFlipByClick: true   // mouse: drag a page edge to turn; a plain click in the middle does nothing
   });
   // Which side of the spread each page sits on (odd = left page, even = right page)
   document.querySelectorAll("#book .page").forEach((el, k) => {
     el.dataset.side = k === 0 ? "cover" : (k % 2 ? "left" : "right");
   });
   pageFlip.loadFromHTML(document.querySelectorAll("#book .page"));
+  // "disableFlipByClick" stops stray mouse clicks from turning pages, but it also blocks the
+  // library's own backward turns on phones. Our buttons, swipes, edge taps and links lift it briefly.
+  const unlocked = fn => (...args) => {
+    const st = pageFlip.getSettings();
+    st.disableFlipByClick = false;
+    try { return fn(...args); } finally { st.disableFlipByClick = true; }
+  };
+  pageFlip.flipNext = unlocked(pageFlip.flipNext.bind(pageFlip));
+  pageFlip.flipPrev = unlocked(pageFlip.flipPrev.bind(pageFlip));
+  pageFlip.flip = unlocked(pageFlip.flip.bind(pageFlip));
   // Turn the page only when clicking near the outer edges of the book
   const EDGE = 0.15;   // edge zone, as a share of one page's width
   function edgeAt(e) {
@@ -237,18 +247,25 @@
   }
   bookEl.addEventListener("click", e => {
     if (e.target.closest(".hot")) return;
+    if (pageFlip.getState() !== "read") return;   // the page is already turning (e.g. after a drag)
     const d = edgeAt(e);
     if (d === 1) pageFlip.flipNext();
     if (d === -1) pageFlip.flipPrev();
   });
   // Swipe left or right to turn; anything mostly up-and-down is treated as scrolling
   let touchStart = null;
-  bookEl.addEventListener("touchstart", e => {
+  // Touch screens: the flip library never sees touches, so scrolling can't turn pages by accident
+  shiftEl.addEventListener("touchstart", e => {
+    e.stopPropagation();
     if (e.touches.length !== 1) { touchStart = null; return; }
     const t = e.touches[0];
     touchStart = { x: t.clientX, y: t.clientY, time: Date.now() };
-  }, { passive: true });
-  bookEl.addEventListener("touchend", e => {
+  }, { capture: true, passive: true });
+  // Mouse: clicks on links never start a page drag
+  shiftEl.addEventListener("mousedown", e => {
+    if (e.target.closest(".hot")) e.stopPropagation();
+  }, true);
+  shiftEl.addEventListener("touchend", e => {
     if (!touchStart) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
@@ -257,8 +274,8 @@
     if (quick && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 2) {
       if (dx < 0) pageFlip.flipNext(); else pageFlip.flipPrev();
     }
-  }, { passive: true });
-  bookEl.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
+  }, { capture: true, passive: true });
+  shiftEl.addEventListener("touchcancel", () => { touchStart = null; }, { capture: true, passive: true });
 
   bookEl.addEventListener("mousemove", e => {
     bookEl.style.cursor = !e.target.closest(".hot") && edgeAt(e) ? "pointer" : "";
