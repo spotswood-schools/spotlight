@@ -343,13 +343,20 @@
   document.getElementById("zprev").onclick = () => zoomStep(-1);
   document.getElementById("znext").onclick = () => zoomStep(1);
 
-  // Full screen
-  document.getElementById("btnFull").onclick = () => {
+  // Full screen (the button label follows the current state)
+  const btnFull = document.getElementById("btnFull");
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsSupported = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  if (!fsSupported) btnFull.hidden = true;   // e.g. iPhone Safari, which has no full screen for web pages
+  function syncFullLabel() { btnFull.textContent = fsElement() ? "Exit full screen" : "Full screen"; }
+  btnFull.onclick = () => {
     const el = document.documentElement;
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (el.requestFullscreen) el.requestFullscreen();
+    if (fsElement()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
   };
+  document.addEventListener("fullscreenchange", syncFullLabel);
+  document.addEventListener("webkitfullscreenchange", syncFullLabel);
 
   // Text version: shows the stories on the page(s) currently open, with no page numbers
   const reader = document.getElementById("reader"), rbody = document.getElementById("rbody");
