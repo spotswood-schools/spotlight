@@ -58,13 +58,18 @@
   .thumb { flex: 0 0 auto; border: 2px solid transparent; border-radius: 6px; background: none; padding: 0; cursor: pointer; text-align: center; font-size: .75rem; color: #5a6372; }
   .thumb img { width: 68px; height: 88px; display: block; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
   .thumb.active { border-color: var(--blue); }
-  /* Zoom overlay */
-  .zoom { position: fixed; inset: 0; background: rgba(10,16,30,.92); display: none; z-index: 50; overflow: auto; }
-  .zoom.open { display: block; }
-  .zoom img { display: block; margin: 0 auto; width: min(1360px, 100%); }
-  .zoom .close { position: fixed; top: 12px; right: 16px; z-index: 51; font: 600 .9rem Inter, sans-serif; background: #fff; color: var(--ink); border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-  .zoom .zpager { position: fixed; top: 12px; left: 16px; z-index: 51; display: flex; gap: 6px; }
-  .zoom .zpager button { font: 600 .9rem Inter, sans-serif; background: #fff; border: none; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  /* Zoom view: pinch, drag, double-tap, mouse wheel, or + and - buttons */
+  .zoom { position: fixed; inset: 0; background: #0b1120; display: none; z-index: 50; flex-direction: column; }
+  .zoom.open { display: flex; }
+  .zbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
+  .zbar .grp { display: flex; gap: 6px; }
+  .zbar button { font: 600 .95rem Inter, sans-serif; background: #fff; color: var(--ink); border: none; border-radius: 8px; padding: 8px 12px; min-width: 42px; min-height: 42px; cursor: pointer; }
+  .zbar button:disabled { opacity: .4; cursor: default; }
+  .zbar button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .zstage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: grab; }
+  .zstage.dragging { cursor: grabbing; }
+  .zstage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; }
+  .zhint { color: #cfd6e4; text-align: center; font-size: .8rem; padding: 6px 10px 12px; }
   /* Text version: stories on the pages being viewed */
   .reader { position: fixed; inset: 0; background: rgba(10,16,30,.6); display: none; z-index: 40; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
   .reader.open { display: flex; }
@@ -183,9 +188,13 @@
 </div>
 
 <div class="zoom" id="zoom" role="dialog" aria-modal="true" aria-label="Zoomed page">
-  <div class="zpager"><button id="zprev" aria-label="Previous page">&#8249;</button><button id="znext" aria-label="Next page">&#8250;</button></div>
-  <button class="close" id="zclose">Close &times;</button>
-  <img id="zimg" alt="">
+  <div class="zbar">
+    <div class="grp"><button id="zprev" aria-label="Previous page">&#8249;</button><button id="znext" aria-label="Next page">&#8250;</button></div>
+    <div class="grp"><button id="zout" aria-label="Zoom out">&minus;</button><button id="zin" aria-label="Zoom in">+</button></div>
+    <button id="zclose">Close &times;</button>
+  </div>
+  <div class="zstage" id="zstage"><img id="zimg" alt="" draggable="false"></div>
+  <div class="zhint" id="zhint">Pinch or double-tap to zoom. Drag to move around.</div>
 </div>
 
 <script src="page-flip.js"></script>
@@ -410,6 +419,8 @@
       if (e.key === "Escape") closeZoom();
       if (e.key === "ArrowRight") zoomStep(1);
       if (e.key === "ArrowLeft") zoomStep(-1);
+      if (e.key === "+" || e.key === "=") centerZoom(1.6);
+      if (e.key === "-") centerZoom(1 / 1.6);
       return;
     }
     if (e.key === "ArrowRight") pageFlip.flipNext();
@@ -427,25 +438,120 @@
     if (!onToc) pageFlip.flip(TOC_PAGE);
   };
 
-  // Zoom
-  const zoom = document.getElementById("zoom"), zimg = document.getElementById("zimg");
-  let zIndex = 0;
+  // Zoom view with its own pinch, drag and double-tap handling
+  const zoom = document.getElementById("zoom"), zimg = document.getElementById("zimg"), zstage = document.getElementById("zstage");
+  const IMG_W = 1360, IMG_H = 1760, MAX_ZOOM = 5;
+  let zIndex = 0, zs = 1, ztx = 0, zty = 0;          // zoom level (1 = whole page) and position
+  const fitScale = () => Math.min(zstage.clientWidth / IMG_W, zstage.clientHeight / IMG_H);
+  function zApply() {
+    const k = fitScale() * zs, w = IMG_W * k, h = IMG_H * k, W = zstage.clientWidth, H = zstage.clientHeight;
+    ztx = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, ztx));
+    zty = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, zty));
+    zimg.style.width = IMG_W + "px";
+    zimg.style.transform = "translate(" + ztx + "px," + zty + "px) scale(" + k + ")";
+    document.getElementById("zout").disabled = zs <= 1.001;
+    document.getElementById("zin").disabled = zs >= MAX_ZOOM - 0.001;
+  }
+  function zoomAt(newS, px, py) {                     // zoom keeping the point (px, py) in place
+    newS = Math.max(1, Math.min(MAX_ZOOM, newS));
+    const k0 = fitScale() * zs, k1 = fitScale() * newS;
+    ztx = px - (px - ztx) * (k1 / k0);
+    zty = py - (py - zty) * (k1 / k0);
+    zs = newS; zApply();
+  }
+  function zReset() { zs = 1; ztx = 0; zty = 0; zApply(); }
   function showZoom(i) {
     zIndex = Math.max(0, Math.min(TOTAL - 1, i));
     zimg.src = "pages/page-" + String(zIndex + 1).padStart(2, "0") + ".webp";
     zimg.alt = zIndex === 0 ? "Cover" : (zIndex === TOTAL - 1 ? "Back cover" : "Page " + zIndex);
-    zoom.scrollTop = 0;
+    document.getElementById("zprev").disabled = zIndex === 0;
+    document.getElementById("znext").disabled = zIndex === TOTAL - 1;
+    zReset();
   }
   function zoomStep(d) { showZoom(zIndex + d); }
-  function closeZoom() { zoom.classList.remove("open"); document.getElementById("btnZoom").focus(); }
+  function closeZoom() {
+    zoom.classList.remove("open");
+    document.documentElement.style.overflow = "";
+    document.getElementById("btnZoom").focus();
+  }
   document.getElementById("btnZoom").onclick = () => {
-    showZoom(Math.min(pageFlip.getCurrentPageIndex(), TOTAL - 1));
     zoom.classList.add("open");
+    document.documentElement.style.overflow = "hidden";
+    showZoom(Math.min(pageFlip.getCurrentPageIndex(), TOTAL - 1));
     document.getElementById("zclose").focus();
   };
   document.getElementById("zclose").onclick = closeZoom;
   document.getElementById("zprev").onclick = () => zoomStep(-1);
   document.getElementById("znext").onclick = () => zoomStep(1);
+  const centerZoom = f => zoomAt(zs * f, zstage.clientWidth / 2, zstage.clientHeight / 2);
+  document.getElementById("zin").onclick = () => centerZoom(1.6);
+  document.getElementById("zout").onclick = () => centerZoom(1 / 1.6);
+  window.addEventListener("resize", () => { if (zoom.classList.contains("open")) zApply(); });
+
+  // Touch and mouse: one finger drags (or swipes to the next page when not zoomed), two fingers pinch
+  const pts = new Map();
+  let gesture = null, lastTap = null;
+  const local = e => { const r = zstage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function startGesture() {
+    const p = [...pts.values()];
+    if (p.length >= 2) {
+      const mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+      gesture = { type: "pinch", d0: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, s0: zs, tx0: ztx, ty0: zty, mid0: mid };
+    } else if (p.length === 1) {
+      gesture = { type: "pan", x0: p[0].x, y0: p[0].y, tx0: ztx, ty0: zty, t0: Date.now(), moved: false };
+    } else gesture = null;
+  }
+  zstage.addEventListener("pointerdown", e => {
+    zstage.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, local(e));
+    startGesture();
+    zstage.classList.add("dragging");
+  });
+  zstage.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId) || !gesture) return;
+    pts.set(e.pointerId, local(e));
+    const p = [...pts.values()];
+    if (gesture.type === "pinch" && p.length >= 2) {
+      const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      const mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+      const newS = Math.max(1, Math.min(MAX_ZOOM, gesture.s0 * d / gesture.d0));
+      const k0 = fitScale() * gesture.s0, k1 = fitScale() * newS;
+      ztx = mid.x - (gesture.mid0.x - gesture.tx0) * (k1 / k0);
+      zty = mid.y - (gesture.mid0.y - gesture.ty0) * (k1 / k0);
+      zs = newS; zApply();
+    } else if (gesture.type === "pan") {
+      const dx = p[0].x - gesture.x0, dy = p[0].y - gesture.y0;
+      if (Math.abs(dx) + Math.abs(dy) > 8) gesture.moved = true;
+      if (zs > 1.001) { ztx = gesture.tx0 + dx; zty = gesture.ty0 + dy; zApply(); }
+    }
+  });
+  function endPointer(e) {
+    if (!pts.has(e.pointerId)) return;
+    const end = local(e);
+    if (gesture && gesture.type === "pan" && pts.size === 1) {
+      const dx = end.x - gesture.x0, dy = end.y - gesture.y0;
+      if (!gesture.moved && Date.now() - gesture.t0 < 300) {
+        // double-tap (or double-click) toggles zoom at that spot
+        const now = Date.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(end.x - lastTap.x, end.y - lastTap.y) < 30) {
+          if (zs > 1.001) zReset(); else zoomAt(2.5, end.x, end.y);
+          lastTap = null;
+        } else lastTap = { t: now, x: end.x, y: end.y };
+      } else if (zs <= 1.001 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) {
+        zoomStep(dx < 0 ? 1 : -1);                    // swipe between pages when not zoomed in
+      }
+    }
+    pts.delete(e.pointerId);
+    startGesture();                                   // e.g. lifting one finger after a pinch continues as a drag
+    if (!pts.size) zstage.classList.remove("dragging");
+  }
+  zstage.addEventListener("pointerup", endPointer);
+  zstage.addEventListener("pointercancel", endPointer);
+  zstage.addEventListener("wheel", e => {
+    e.preventDefault();
+    const p = local(e);
+    zoomAt(zs * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+  }, { passive: false });
 
   // Full screen (the button label follows the current state)
   const btnFull = document.getElementById("btnFull");
