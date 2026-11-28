@@ -80,6 +80,13 @@
   .reader-body .empty { color: #5a6372; font-style: italic; margin-top: 1.2em; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 700px) { .nav { display: none; } header h1 span { display: none; } }
+  /* Phones: one row of buttons across the full width (the pages already show the title) */
+  @media (max-width: 600px) {
+    header { padding: 8px; }
+    header h1 { display: none; }
+    .tools { width: 100%; flex-wrap: nowrap; gap: 6px; }
+    .tools button { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: .82rem; white-space: nowrap; }
+  }
 </style>
 </head>
 <body>
@@ -89,7 +96,7 @@
     <button id="btnContents">Contents</button>
     <button id="btnZoom">Zoom</button>
     <button id="btnFull">Full screen</button>
-    <button id="btnText">Text version</button>
+    <button id="btnText" aria-label="Text version">Text version</button>
     <a id="btnPdf" href="#" download hidden>Download PDF</a>
   </nav>
 </header>
@@ -445,7 +452,15 @@
   const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   const fsSupported = document.fullscreenEnabled || document.webkitFullscreenEnabled;
   if (!fsSupported) btnFull.hidden = true;   // e.g. iPhone Safari, which has no full screen for web pages
-  function syncFullLabel() { btnFull.textContent = fsElement() ? "Exit full screen" : "Full screen"; }
+  // Shorter button labels on phones so the top bar stays on one row
+  const narrowMQ = window.matchMedia("(max-width: 600px)");
+  function syncFullLabel() {
+    const narrow = narrowMQ.matches;
+    btnFull.textContent = fsElement() ? (narrow ? "Exit" : "Exit full screen") : "Full screen";
+    document.getElementById("btnText").textContent = narrow ? "Text" : "Text version";
+  }
+  syncFullLabel();
+  narrowMQ.addEventListener ? narrowMQ.addEventListener("change", syncFullLabel) : narrowMQ.addListener(syncFullLabel);
   btnFull.onclick = () => {
     const el = document.documentElement;
     if (fsElement()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
