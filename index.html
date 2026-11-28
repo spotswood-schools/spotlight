@@ -231,9 +231,17 @@
     st.disableFlipByClick = false;
     try { return fn(...args); } finally { st.disableFlipByClick = true; }
   };
-  pageFlip.flipNext = unlocked(pageFlip.flipNext.bind(pageFlip));
-  pageFlip.flipPrev = unlocked(pageFlip.flipPrev.bind(pageFlip));
-  pageFlip.flip = unlocked(pageFlip.flip.bind(pageFlip));
+  let turnDir = 0;   // +1 forward, -1 back: used to start centering a cover while the page turns
+  const fNext = unlocked(pageFlip.flipNext.bind(pageFlip));
+  const fPrev = unlocked(pageFlip.flipPrev.bind(pageFlip));
+  const fTo = unlocked(pageFlip.flip.bind(pageFlip));
+  pageFlip.flipNext = (...a) => { turnDir = 1; return fNext(...a); };
+  pageFlip.flipPrev = (...a) => { turnDir = -1; return fPrev(...a); };
+  pageFlip.flip = (n, ...a) => { turnDir = n > pageFlip.getCurrentPageIndex() ? 1 : -1; return fTo(n, ...a); };
+  bookEl.addEventListener("mousedown", e => {
+    const b = bookEl.getBoundingClientRect();
+    turnDir = e.clientX > b.left + b.width / 2 ? 1 : -1;   // dragging the right page turns forward
+  });
   // Turn the page only when clicking near the outer edges of the book
   const EDGE = 0.15;   // edge zone, as a share of one page's width
   function edgeAt(e) {
@@ -324,9 +332,9 @@
   }
   function drawStacks(i, portrait) {
     const r = pageFlip.getRender().getRect();
-    const before = i;                                   // pages already turned
+    const before = Math.max(0, i - 1);                  // pages already turned (the front cover is the reverse of page 1)
     const shown = portrait || i === 0 || isBack(i) ? 1 : 2;
-    const after = Math.max(0, TOTAL - i - shown);       // pages still to come
+    const after = Math.max(0, TOTAL - i - shown - 1);   // pages still to come (the back cover is the reverse of the last page)
     if (portrait) {
       placeStack(stackL, 0, r.pageWidth, r, "none");
       placeStack(stackR, 0, r.pageWidth, r, edgeShadow(after, 1));
@@ -364,6 +372,19 @@
     if (cur && thumbBox) thumbBox.scrollTo({ left: cur.offsetLeft - thumbBox.clientWidth / 2 + cur.offsetWidth / 2, behavior: "smooth" });
   }
   pageFlip.on("flip", update);
+  pageFlip.on("changeState", e => {
+    if (e.data !== "flipping" || pageFlip.getOrientation() === "portrait") return;
+    const i = pageFlip.getCurrentPageIndex(), pw = pageFlip.getRender().getRect().pageWidth;
+    let target = null;
+    if (turnDir === 1 && i === TOTAL - 3) target = pw / 2;     // closing onto the back cover
+    if (turnDir === -1 && i === TOTAL - 1) target = 0;         // opening from the back cover
+    if (turnDir === 1 && i === 0) target = 0;                  // opening the front cover
+    if (turnDir === -1 && i === 1) target = -pw / 2;           // closing onto the front cover
+    if (target === null) return;
+    shiftEl.style.transform = target ? "translateX(" + target + "px)" : "";
+    if (turnDir === 1 && i === TOTAL - 3) stackR.style.display = "none";
+    if (turnDir === -1 && i === 1) stackL.style.display = "none";
+  });
   pageFlip.on("changeOrientation", update);
   pageFlip.on("init", update);
   window.addEventListener("resize", () => setTimeout(update, 50));
