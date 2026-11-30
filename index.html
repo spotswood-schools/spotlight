@@ -90,7 +90,7 @@
     header { padding: 8px; }
     header h1 { display: none; }
     .tools { width: 100%; flex-wrap: nowrap; gap: 6px; }
-    .tools button { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: .82rem; white-space: nowrap; }
+    .tools button, .tools a { flex: 1 1 auto; min-width: 0; padding: 9px 4px; font-size: .82rem; white-space: nowrap; text-align: center; }
   }
 </style>
 </head>
@@ -101,6 +101,7 @@
     <button id="btnContents">Contents</button>
     <button id="btnZoom">Zoom</button>
     <button id="btnFull">Full screen</button>
+    <a id="btnOpen" href="#" target="_blank" rel="noopener" hidden>Full page</a>
     <button id="btnText" aria-label="Text version">Text version</button>
     <a id="btnPdf" href="#" download hidden>Download PDF</a>
   </nav>
@@ -567,7 +568,17 @@
   const btnFull = document.getElementById("btnFull");
   const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   const fsSupported = document.fullscreenEnabled || document.webkitFullscreenEnabled;
-  if (!fsSupported) btnFull.hidden = true;   // e.g. iPhone Safari, which has no full screen for web pages
+  if (!fsSupported) {
+    btnFull.hidden = true;   // e.g. iPhone Safari, or an embed (like Google Sites) that doesn't allow full screen
+    // When embedded in another site, offer to open the flip book in its own tab instead
+    let embedded = false;
+    try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+    if (embedded) {
+      const open = document.getElementById("btnOpen");
+      open.href = location.href.split("#")[0];
+      open.hidden = false;
+    }
+  }
   // Shorter button labels on phones so the top bar stays on one row
   const narrowMQ = window.matchMedia("(max-width: 600px)");
   function syncFullLabel() {
